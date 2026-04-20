@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "42640225690",
+    "project_id": "project-3326e",
+    "storage_bucket": "project-3326e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:42640225690:android:0416dcab78868970727623",
+        "android_client_info": {
+          "package_name": "com.example.talal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBpafKCx0_o6S5MqYqqld_grEseiVcZ620"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
