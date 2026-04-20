@@ -24,10 +24,45 @@ class _DoctorPageState extends State<DoctorPage> with TickerProviderStateMixin {
     "Neurologist",
   ];
 
+  String doctorName = "Doctor";
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _loadDoctorName();
+  }
+
+  Future<void> _loadDoctorName() async {
+    if (user == null) return;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user!.uid)
+          .get();
+      if (doc.exists) {
+        final data = doc.data() as Map<String, dynamic>?;
+        if (data != null &&
+            data['name'] != null &&
+            (data['name'] as String).isNotEmpty) {
+          setState(() {
+            doctorName = data['name'];
+          });
+          return;
+        }
+      }
+      if (user!.displayName != null && user!.displayName!.isNotEmpty) {
+        setState(() {
+          doctorName = user!.displayName!;
+        });
+      } else if (user!.email != null) {
+        setState(() {
+          doctorName = user!.email!.split('@').first;
+        });
+      }
+    } catch (_) {
+      // keep default doctorName
+    }
   }
 
   @override
@@ -393,6 +428,7 @@ class _DoctorPageState extends State<DoctorPage> with TickerProviderStateMixin {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text("Profile saved")),
                     );
+                    _loadDoctorName();
                   },
                   child: const Text("Save Profile"),
                 ),

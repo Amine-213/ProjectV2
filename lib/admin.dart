@@ -20,7 +20,6 @@ class _AdminPageState extends State<AdminPage> {
   late final Stream<QuerySnapshot> patientsStream;
   late final Stream<QuerySnapshot> doctorsStream;
   late final Stream<QuerySnapshot> paymentsStream;
-  bool _hasInitialData = false;
 
   @override
   void initState() {
@@ -38,11 +37,11 @@ class _AdminPageState extends State<AdminPage> {
 
     paymentsStream = user != null
         ? FirebaseFirestore.instance
-              .collection('notifications')
-              .where('adminVisible', isEqualTo: true)
-              .where('type', whereIn: ['cash', 'online'])
-              .orderBy('createdAt', descending: true)
-              .snapshots()
+            .collection('notifications')
+            .where('adminVisible', isEqualTo: true)
+            .where('type', whereIn: ['cash', 'online'])
+            .orderBy('createdAt', descending: true)
+            .snapshots()
         : const Stream.empty();
   }
 
@@ -60,13 +59,15 @@ class _AdminPageState extends State<AdminPage> {
     );
 
     if (response.statusCode == 200) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("User deleted successfully")),
       );
     } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Error: ${response.body}")));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error: ${response.body}")),
+      );
     }
   }
 
@@ -218,22 +219,80 @@ class _AdminPageState extends State<AdminPage> {
           itemCount: docs.length,
           itemBuilder: (context, index) {
             final data = docs[index].data() as Map<String, dynamic>;
+            final senderId = data['senderId'] ?? '';
+            // try common keys for doctor id (adjust if your schema uses a different key)
+            final doctorIdCandidates = <String>[
+              if (data['doctorId'] != null) data['doctorId'].toString(),
+              if (data['receiverId'] != null) data['receiverId'].toString(),
+              if (data['to'] != null) data['to'].toString(),
+            ];
+            final doctorId = doctorIdCandidates.isNotEmpty
+                ? doctorIdCandidates.firstWhere((s) => s.isNotEmpty, orElse: () => '')
+                : '';
+
+            // build futures list conditionally (no invalid dummy DocumentSnapshot)
+            final futures = <Future<DocumentSnapshot>>[
+              FirebaseFirestore.instance.collection('users').doc(senderId).get(),
+            ];
+            if (doctorId.isNotEmpty) {
+              futures.add(FirebaseFirestore.instance.collection('users').doc(doctorId).get());
+            }
+
             return Card(
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Colors.green,
-                  child: Icon(Icons.attach_money, color: Colors.white),
-                ),
-                title: Text(data['message'] ?? "Payment Notification"),
-                subtitle: Text("From: ${data['senderId'] ?? 'Unknown'}"),
-                trailing: Text(
-                  data['type']?.toString().toUpperCase() ?? "CASH",
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
-                  ),
-                ),
+              color: Colors.grey.shade50,
+              child: FutureBuilder<List<DocumentSnapshot>>(
+                future: Future.wait(futures),
+                builder: (context, bothSnapshot) {
+                  String senderName = "Loading...";
+                  String doctorName = doctorId.isNotEmpty ? "Loading..." : "Not specified";
+
+                  if (bothSnapshot.connectionState == ConnectionState.done) {
+                    if (bothSnapshot.hasData && bothSnapshot.data!.isNotEmpty) {
+                      final senderDoc = bothSnapshot.data!.length > 0 ? bothSnapshot.data![0] : null;
+                      final doctorDoc = bothSnapshot.data!.length > 1 ? bothSnapshot.data![1] : null;
+
+                      if (senderDoc != null && senderDoc.exists) {
+                        final senderData = senderDoc.data() as Map<String, dynamic>?;
+                        senderName = senderData?['name'] ?? 'Unknown User';
+                      } else {
+                        senderName = "Deleted/Unknown User";
+                      }
+
+                      if (doctorDoc != null && doctorDoc.exists) {
+                        final doctorData = doctorDoc.data() as Map<String, dynamic>?;
+                        doctorName = doctorData?['name'] ?? 'Unknown Doctor';
+                      } else {
+                        doctorName = doctorId.isNotEmpty ? "Unknown Doctor" : "Not specified";
+                      }
+                    } else {
+                      senderName = "Deleted/Unknown User";
+                      doctorName = doctorId.isNotEmpty ? "Unknown Doctor" : "Not specified";
+                    }
+                  }
+
+                  return ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: Colors.green,
+                      child: Icon(Icons.attach_money, color: Colors.white),
+                    ),
+                    title: Text(data['message'] ?? "Payment Notification"),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text("From: $senderName"),
+                        Text("To: $doctorName"),
+                      ],
+                    ),
+                    trailing: Text(
+                      data['type']?.toString().toUpperCase() ?? "CASH",
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.green,
+                      ),
+                    ),
+                  );
+                },
               ),
             );
           },

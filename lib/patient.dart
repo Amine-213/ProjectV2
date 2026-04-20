@@ -28,9 +28,6 @@ class _PatientPageState extends State<PatientPage>
   String? selectedCategory;
   Stream<QuerySnapshot>? doctorStream;
 
-  final nameController = TextEditingController();
-  final ageController = TextEditingController();
-
   final doctorSearchController = TextEditingController();
   String doctorSearchText = "";
 
@@ -43,8 +40,6 @@ class _PatientPageState extends State<PatientPage>
   @override
   void dispose() {
     _tabController.dispose();
-    nameController.dispose();
-    ageController.dispose();
     doctorSearchController.dispose();
     super.dispose();
   }
@@ -343,7 +338,6 @@ class _PatientPageState extends State<PatientPage>
                     final user = FirebaseAuth.instance.currentUser;
                     if (user == null) return;
 
-                    // 1️⃣ Update appointment with payment info
                     await FirebaseFirestore.instance
                         .collection('appointments')
                         .doc(appointmentId)
@@ -352,7 +346,6 @@ class _PatientPageState extends State<PatientPage>
                           'paymentStatus': 'paid',
                         });
 
-                    // 2️⃣ Record payment
                     await FirebaseFirestore.instance
                         .collection('payments')
                         .add({
@@ -365,7 +358,6 @@ class _PatientPageState extends State<PatientPage>
                           'createdAt': FieldValue.serverTimestamp(),
                         });
 
-                    // 3️⃣ Notification for the doctor
                     await FirebaseFirestore.instance
                         .collection('notifications')
                         .add({
@@ -379,7 +371,6 @@ class _PatientPageState extends State<PatientPage>
                           'adminVisible': true,
                         });
 
-                    // 4️⃣ Notification for the patient (reminder)
                     DateTime appointmentDate;
                     if (data['time'] is String) {
                       appointmentDate = DateTime.parse(data['time']);
@@ -399,14 +390,14 @@ class _PatientPageState extends State<PatientPage>
                     await FirebaseFirestore.instance
                         .collection('notifications')
                         .add({
-                          'receiverId': user.uid, // patient UID
-                          'senderId': 'system', // optional
+                          'receiverId': user.uid,
+                          'senderId': 'system',
                           'type': 'reminder',
                           'appointmentId': appointmentId,
                           'message':
                               "Payment Successful! Reminder: Your appointment is on $formattedDate",
                           'createdAt': FieldValue.serverTimestamp(),
-                          'adminVisible': true, // make sure patient can read
+                          'adminVisible': true,
                         });
 
                     Navigator.pop(context);
@@ -441,97 +432,6 @@ class _PatientPageState extends State<PatientPage>
 
         final data = snapshot.data!.data() as Map<String, dynamic>?;
 
-        if (data == null || data['name'] == null) {
-          return Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: InputDecoration(
-                    labelText: "Name",
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: ageController,
-                  decoration: InputDecoration(
-                    labelText: "Age",
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 14,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () async {
-                    if (nameController.text.isEmpty ||
-                        ageController.text.isEmpty) {
-                      return;
-                    }
-                    await FirebaseFirestore.instance
-                        .collection('users')
-                        .doc(user!.uid)
-                        .set({
-                          'name': nameController.text,
-                          'age': ageController.text,
-                          'role': 'patient',
-                          'email': user!.email,
-                          'createdAt': FieldValue.serverTimestamp(),
-                        });
-                    nameController.clear();
-                    ageController.clear();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("Profile saved")),
-                    );
-                  },
-                  child: const Text("Save Profile"),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await FirebaseAuth.instance.signOut();
-                    if (!mounted) return;
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (_) => const LoginPage()),
-                      (route) => false,
-                    );
-                  },
-                  icon: const Icon(Icons.logout, color: Colors.red),
-                  label: const Text(
-                    "Logout",
-                    style: TextStyle(color: Colors.red),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Colors.red),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-
         return Container(
           color: Colors.white,
           child: Center(
@@ -555,7 +455,7 @@ class _PatientPageState extends State<PatientPage>
                   const Icon(Icons.person, size: 80, color: Colors.blue),
                   const SizedBox(height: 10),
                   Text(
-                    data['name'] ?? "",
+                    data?['name'] ?? "",
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
@@ -563,12 +463,12 @@ class _PatientPageState extends State<PatientPage>
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    "Age: ${data['age'] ?? ""}",
+                    "Age: ${data?['age'] ?? ""}",
                     style: const TextStyle(fontSize: 16, color: Colors.grey),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    "Email: ${data['email'] ?? ""}",
+                    "Email: ${data?['email'] ?? ""}",
                     style: const TextStyle(fontSize: 16, color: Colors.grey),
                   ),
                   const SizedBox(height: 16),
@@ -662,11 +562,8 @@ class _PatientPageState extends State<PatientPage>
                                     now.day,
                                   );
 
-                                  // Ensure initialDate is NOT Sunday
                                   if (today.weekday == DateTime.sunday) {
-                                    today = today.add(
-                                      const Duration(days: 1),
-                                    ); // move to Monday
+                                    today = today.add(const Duration(days: 1));
                                   }
 
                                   final picked = await showDatePicker(
@@ -674,11 +571,9 @@ class _PatientPageState extends State<PatientPage>
                                     firstDate: today,
                                     lastDate: DateTime(2030),
                                     initialDate: today,
-
                                     selectableDayPredicate: (day) =>
                                         day.weekday >= DateTime.monday &&
                                         day.weekday <= DateTime.saturday,
-
                                     builder: (context, child) {
                                       return Theme(
                                         data: Theme.of(context).copyWith(
@@ -693,8 +588,6 @@ class _PatientPageState extends State<PatientPage>
                                             ),
                                           ),
                                         ),
-
-                                        // FIX: avoid crash
                                         child: child ?? const SizedBox(),
                                       );
                                     },

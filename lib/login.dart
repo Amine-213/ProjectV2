@@ -21,11 +21,126 @@ class _LoginPageState extends State<LoginPage> {
 
   final String adminEmail = "admin@gmail.com";
   bool _obscurePassword = true;
+  bool _isLoading = false; // NEW
+
   @override
   void dispose() {
     emailController.dispose();
     passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleLogin() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      UserCredential userCredential = await FirebaseAuth.instance
+          .signInWithEmailAndPassword(
+            email: emailController.text.trim(),
+            password: passwordController.text.trim(),
+          );
+
+      String email = emailController.text.trim();
+      String uid = userCredential.user!.uid;
+
+      if (email == adminEmail) {
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const AdminPage()),
+        );
+        return;
+      }
+
+      DocumentSnapshot userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get();
+
+      final userData = userDoc.data() as Map<String, dynamic>?;
+
+      if (userDoc.exists && (userData?['deleted'] ?? false)) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("This account has been deleted.")),
+        );
+        await FirebaseAuth.instance.signOut();
+        return;
+      }
+
+      if (!userDoc.exists) {
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DoctorPage()),
+        );
+        return;
+      }
+
+      final role = (userData?['role'] ?? '').toString().toLowerCase();
+
+      if (!mounted) return;
+      if (role == "doctor") {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DoctorPage()),
+        );
+      } else if (role == "patient") {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const PatientPage()),
+        );
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text("Unknown user role.")));
+      }
+    } on FirebaseAuthException catch (e) {
+      String message;
+
+      switch (e.code) {
+        case 'user-not-found':
+          message = "No account found with this email.";
+          break;
+        case 'wrong-password':
+          message = "Incorrect password. Try again.";
+          break;
+        case 'invalid-email':
+          message = "Please enter a valid email.";
+          break;
+        case 'user-disabled':
+          message = "This account has been disabled.";
+          break;
+        default:
+          message = "Login failed. Please try again.";
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline, color: Colors.white),
+              const SizedBox(width: 10),
+              Expanded(child: Text(message)),
+            ],
+          ),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Colors.redAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          margin: const EdgeInsets.all(16),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
@@ -63,6 +178,7 @@ class _LoginPageState extends State<LoginPage> {
                         const SizedBox(height: 270),
                         TextFormField(
                           controller: emailController,
+                          enabled: !_isLoading,
                           decoration: InputDecoration(
                             labelText: "Email",
                             border: OutlineInputBorder(
@@ -83,6 +199,7 @@ class _LoginPageState extends State<LoginPage> {
                         const SizedBox(height: 20),
                         TextFormField(
                           controller: passwordController,
+                          enabled: !_isLoading,
                           obscureText: _obscurePassword,
                           decoration: InputDecoration(
                             labelText: "Password",
@@ -96,11 +213,13 @@ class _LoginPageState extends State<LoginPage> {
                                     ? Icons.visibility
                                     : Icons.visibility_off,
                               ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
+                              onPressed: _isLoading
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _obscurePassword = !_obscurePassword;
+                                      });
+                                    },
                             ),
                           ),
                           validator: (value) {
@@ -117,14 +236,17 @@ class _LoginPageState extends State<LoginPage> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const ForgetPasswordPage(),
-                                ),
-                              );
-                            },
+                            onPressed: _isLoading
+                                ? null
+                                : () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const ForgetPasswordPage(),
+                                      ),
+                                    );
+                                  },
                             child: const Text(
                               "Forgot Password?",
                               style: TextStyle(
@@ -137,132 +259,7 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         const SizedBox(height: 20),
                         ElevatedButton(
-                          onPressed: () async {
-                            if (_formKey.currentState!.validate()) {
-                              try {
-                                UserCredential userCredential =
-                                    await FirebaseAuth.instance
-                                        .signInWithEmailAndPassword(
-                                          email: emailController.text.trim(),
-                                          password: passwordController.text
-                                              .trim(),
-                                        );
-
-                                String email = emailController.text.trim();
-                                String uid = userCredential.user!.uid;
-
-                                if (email == adminEmail) {
-                                  Navigator.pushReplacement(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const AdminPage(),
-                                    ),
-                                  );
-                                  return;
-                                }
-
-                                DocumentSnapshot userDoc =
-                                    await FirebaseFirestore.instance
-                                        .collection('users')
-                                        .doc(uid)
-                                        .get();
-
-                                final userData =
-                                    userDoc.data() as Map<String, dynamic>?;
-
-                                if (userDoc.exists &&
-                                    (userData?['deleted'] ?? false)) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        "This account has been deleted.",
-                                      ),
-                                    ),
-                                  );
-                                  await FirebaseAuth.instance.signOut();
-                                  return;
-                                }
-
-                                if (!userDoc.exists) {
-                                  Navigator.pushReplacement(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const DoctorPage(),
-                                    ),
-                                  );
-                                  return;
-                                }
-
-                                final role = (userData?['role'] ?? '')
-                                    .toString()
-                                    .toLowerCase();
-
-                                if (role == "doctor") {
-                                  Navigator.pushReplacement(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const DoctorPage(),
-                                    ),
-                                  );
-                                } else if (role == "patient") {
-                                  Navigator.pushReplacement(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const PatientPage(),
-                                    ),
-                                  );
-                                } else {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text("Unknown user role."),
-                                    ),
-                                  );
-                                }
-                              } on FirebaseAuthException catch (e) {
-                                String message;
-
-                                switch (e.code) {
-                                  case 'user-not-found':
-                                    message =
-                                        "No account found with this email.";
-                                    break;
-                                  case 'wrong-password':
-                                    message = "Incorrect password. Try again.";
-                                    break;
-                                  case 'invalid-email':
-                                    message = "Please enter a valid email.";
-                                    break;
-                                  case 'user-disabled':
-                                    message = "This account has been disabled.";
-                                    break;
-                                  default:
-                                    message = "Login failed. Please try again.";
-                                }
-
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.error_outline,
-                                          color: Colors.white,
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(child: Text(message)),
-                                      ],
-                                    ),
-                                    behavior: SnackBarBehavior.floating,
-                                    backgroundColor: Colors.redAccent,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    margin: const EdgeInsets.all(16),
-                                    duration: const Duration(seconds: 3),
-                                  ),
-                                );
-                              }
-                            }
-                          },
+                          onPressed: _isLoading ? null : _handleLogin,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.blue,
                             foregroundColor: Colors.white,
@@ -271,10 +268,19 @@ class _LoginPageState extends State<LoginPage> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          child: const Text(
-                            "Login",
-                            style: TextStyle(color: Colors.white),
-                          ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  "Login",
+                                  style: TextStyle(color: Colors.white),
+                                ),
                         ),
                         const SizedBox(height: 20),
                         Row(
@@ -282,14 +288,16 @@ class _LoginPageState extends State<LoginPage> {
                           children: [
                             const Text("Don't have an account ?"),
                             TextButton(
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const SignUpPage(),
-                                  ),
-                                );
-                              },
+                              onPressed: _isLoading
+                                  ? null
+                                  : () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => const SignUpPage(),
+                                        ),
+                                      );
+                                    },
                               child: const Text(
                                 "Sign Up",
                                 style: TextStyle(
